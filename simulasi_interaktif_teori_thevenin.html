@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi Interaktif: Aplikasi Teori Thevenin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              950: '#0a0f1a',
+              900: '#0f172a',
+              850: '#141e33',
+              800: '#1e293b',
+              700: '#334155',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #0b1120;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      background-color: #38bdf8;
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background-color: #7dd3fc;
+    }
+
+    /* Animated Current Flow along SVG paths */
+    @keyframes flowForward {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .current-flow {
+      stroke-dasharray: 4 8;
+      animation: flowForward var(--flow-duration, 1s) linear infinite;
+    }
+    .current-paused {
+      animation-play-state: paused;
+      opacity: 0.25;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Toast Notification Box -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header Bar -->
+  <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+            <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">SIMULASI INTERAKTIF: APLIKASI TEORI THEVENIN</h1>
+            <p class="text-xs sm:text-sm text-slate-400">Analisis Rangkaian Seri-Paralel & Pengujian 5 Variasi Beban Berbeda ($R_L$)</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toolbar Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-toggle-anim" onclick="toggleAnimation()" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-md shadow-sky-600/20 transition flex items-center gap-1.5">
+          <span id="anim-icon">⏸</span>
+          <span id="anim-label">Jeda Arus</span>
+        </button>
+
+        <button onclick="setDefaultMaxPowerLoad()" title="Setel salah satu beban sama dengan Rth untuk melihat Transfer Daya Maksimum" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+          <span>Uji Daya Maks ($R_L = R_{th}$)</span>
+        </button>
+
+        <button onclick="exportCSV()" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <span>Ekspor CSV</span>
+        </button>
+
+        <button onclick="toggleGuideModal(true)" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          <span>Panduan</span>
+        </button>
+
+        <button onclick="resetSimulation()" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          <span>Reset</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Step / Analysis Mode Selector Bar -->
+    <div class="bg-slate-950/80 border-t border-slate-800/80">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5" role="tablist">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mr-2">Mode Analisis:</span>
+          <button onclick="setMode('normal')" id="mode-normal" class="mode-btn px-3 py-1.5 rounded-md text-xs font-semibold transition bg-sky-600 text-white shadow">
+            1. Rangkaian Lengkap (Asli & Ekivalen)
+          </button>
+          <button onclick="setMode('vth')" id="mode-vth" class="mode-btn px-3 py-1.5 rounded-md text-xs font-semibold transition bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+            2. Langkah Ukur V<sub>th</sub> (Lepas Beban)
+          </button>
+          <button onclick="setMode('rth')" id="mode-rth" class="mode-btn px-3 py-1.5 rounded-md text-xs font-semibold transition bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+            3. Langkah Ukur R<sub>th</sub> (Short V<sub>s</sub>)
+          </button>
+        </div>
+        <div id="mode-description" class="text-xs text-sky-300 font-medium">
+          Menampilkan perbandingan langsung Rangkaian Asli dan Rangkaian Ekivalen Thevenin dengan beban aktif.
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+    <!-- Top Section: 3-Column Grid (Original Circuit | Thevenin Equivalent | 5 Load Switches) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+
+      <!-- COLUMN 1: Rangkaian Asli & Parameter Kontrol (5 cols on xl) -->
+      <section class="xl:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+                Rangkaian Asli
+              </h2>
+              <p class="text-xs text-slate-400">Sumber $V_s$ seri $R_1$, paralel $R_2 \parallel R_3$ dengan Beban $R_L$</p>
+            </div>
+            <span id="badge-circuit-status" class="px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              TERHUBUNG BEBAN
+            </span>
+          </div>
+
+          <!-- Interactive SVG Schematic: Original Circuit -->
+          <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-2 relative overflow-hidden">
+            <svg id="svg-original" viewBox="0 0 540 310" class="w-full h-auto select-none">
+              <defs>
+                <!-- Grid Pattern -->
+                <pattern id="lab-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                  <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1e293b" stroke-width="0.6" />
+                </pattern>
+                <filter id="glow-blue" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="2.5" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+              </defs>
+
+              <!-- Background Grid -->
+              <rect width="540" height="310" fill="url(#lab-grid)" rx="8" />
+
+              <!-- Main Circuit Wires (Static Base) -->
+              <!-- Left vertical wire (Vs branch) -->
+              <path d="M 55 115 L 55 55 L 105 55" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M 55 175 L 55 255 L 435 255" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" />
+
+              <!-- Top wire after R1 to Node A -->
+              <path d="M 185 55 L 365 55" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" />
+
+              <!-- R2 Parallel Branch -->
+              <path d="M 215 55 L 215 110" fill="none" stroke="#64748b" stroke-width="2.5" />
+              <path d="M 215 190 L 215 255" fill="none" stroke="#64748b" stroke-width="2.5" />
+
+              <!-- R3 Parallel Branch -->
+              <path d="M 295 55 L 295 110" fill="none" stroke="#64748b" stroke-width="2.5" />
+              <path d="M 295 190 L 295 255" fill="none" stroke="#64748b" stroke-width="2.5" />
+
+              <!-- Load Branch (Terminal A to RL to Terminal B) -->
+              <path id="orig-load-wire-top" d="M 365 55 L 435 55 L 435 90" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+              <path id="orig-load-wire-bot" d="M 435 215 L 435 255" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+
+              <!-- Animated Current Overlay Paths -->
+              <path id="flow-orig-main" d="M 55 115 L 55 55 L 215 55" fill="none" stroke="#38bdf8" stroke-width="3" class="current-flow" />
+              <path id="flow-orig-r2" d="M 215 55 L 215 255" fill="none" stroke="#a78bfa" stroke-width="2.5" class="current-flow" />
+              <path id="flow-orig-r3" d="M 295 55 L 295 255" fill="none" stroke="#a78bfa" stroke-width="2.5" class="current-flow" />
+              <path id="flow-orig-load" d="M 295 55 L 435 55 L 435 255 L 55 255 L 55 175" fill="none" stroke="#34d399" stroke-width="3" class="current-flow" />
+
+              <!-- Voltage Source Vs (Normal Mode) -->
+              <g id="orig-vs-group">
+                <circle cx="55" cy="145" r="28" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="55" y="135" text-anchor="middle" fill="#38bdf8" font-size="15" font-weight="bold">+</text>
+                <text x="55" y="164" text-anchor="middle" fill="#94a3b8" font-size="16" font-weight="bold">−</text>
+                <text x="55" y="192" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Sumber Vs</text>
+                <text id="svg-vs-val" x="55" y="206" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="11" font-weight="700">12.0 V</text>
+              </g>
+
+              <!-- Short Circuit Wire (Shown only in Rth measurement mode) -->
+              <g id="orig-short-group" class="hidden">
+                <line x1="55" y1="115" x2="55" y2="175" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+                <circle cx="55" cy="115" r="4" fill="#f59e0b" />
+                <circle cx="55" cy="175" r="4" fill="#f59e0b" />
+                <rect x="12" y="132" width="86" height="24" rx="4" fill="#451a03" stroke="#f59e0b" stroke-width="1" />
+                <text x="55" y="148" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="bold">SHORT (Vs=0)</text>
+              </g>
+
+              <!-- Resistor R1 (Horizontal at top) -->
+              <g>
+                <rect x="105" y="42" width="80" height="26" fill="#0f172a" rx="4" />
+                <polyline points="105,55 113,45 123,65 133,45 143,65 153,45 163,65 173,45 180,55 185,55"
+                          fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linejoin="round" />
+                <text x="145" y="24" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Resistor Seri</text>
+                <text id="svg-r1-val" x="145" y="37" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="11" font-weight="700">R1 = 4 Ω</text>
+              </g>
+
+              <!-- Resistor R2 (Vertical) -->
+              <g>
+                <rect x="202" y="110" width="26" height="80" fill="#0f172a" rx="4" />
+                <polyline points="215,110 205,118 225,128 205,138 225,148 205,158 225,168 205,178 215,185 215,190"
+                          fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linejoin="round" />
+                <text x="196" y="146" text-anchor="end" fill="#cbd5e1" font-size="11" font-weight="600">R2</text>
+                <text id="svg-r2-val" x="196" y="160" text-anchor="end" fill="#fbbf24" font-family="JetBrains Mono" font-size="11" font-weight="700">6 Ω</text>
+              </g>
+
+              <!-- Resistor R3 (Vertical) -->
+              <g>
+                <rect x="282" y="110" width="26" height="80" fill="#0f172a" rx="4" />
+                <polyline points="295,110 285,118 305,128 285,138 305,148 285,158 305,168 285,178 295,185 295,190"
+                          fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linejoin="round" />
+                <text x="314" y="146" text-anchor="start" fill="#cbd5e1" font-size="11" font-weight="600">R3</text>
+                <text id="svg-r3-val" x="314" y="160" text-anchor="start" fill="#fbbf24" font-family="JetBrains Mono" font-size="11" font-weight="700">12 Ω</text>
+              </g>
+
+              <!-- Junction Dots -->
+              <circle cx="215" cy="55" r="4" fill="#38bdf8" />
+              <circle cx="215" cy="255" r="4" fill="#64748b" />
+              <circle cx="295" cy="55" r="4" fill="#38bdf8" />
+              <circle cx="295" cy="255" r="4" fill="#64748b" />
+
+              <!-- Terminal A (+) and B (-) -->
+              <circle cx="365" cy="55" r="5.5" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+              <text x="365" y="42" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="bold">A (+)</text>
+
+              <circle cx="365" cy="255" r="5.5" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5" />
+              <text x="365" y="275" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="bold">B (−)</text>
+
+              <!-- Voltmeter Across A and B -->
+              <g>
+                <line x1="365" y1="61" x2="365" y2="128" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 3" />
+                <line x1="365" y1="182" x2="365" y2="249" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 3" />
+                <circle cx="365" cy="155" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+                <text x="365" y="151" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="bold">V</text>
+                <text id="svg-orig-vmeter" x="365" y="165" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono" font-size="10" font-weight="700">3.00V</text>
+              </g>
+
+              <!-- Load Switch & Resistor RL (Right Side) -->
+              <g id="orig-load-group">
+                <!-- Switch indicator -->
+                <circle cx="435" cy="80" r="3.5" fill="#34d399" />
+                <line id="orig-switch-blade" x1="435" y1="80" x2="435" y2="105" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" />
+
+                <!-- Ammeter -->
+                <circle cx="435" cy="105" r="14" fill="#0f172a" stroke="#34d399" stroke-width="2" />
+                <text x="435" y="109" text-anchor="middle" fill="#34d399" font-size="11" font-weight="bold">A</text>
+                <text id="svg-orig-ameter" x="488" y="109" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="10.5" font-weight="700">0.60A</text>
+
+                <!-- Load Resistor RL -->
+                <rect x="422" y="130" width="26" height="75" fill="#0f172a" rx="4" />
+                <polyline points="435,130 425,137 445,146 425,155 445,164 425,173 445,182 425,191 435,198 435,205"
+                          fill="none" stroke="#34d399" stroke-width="2.4" stroke-linejoin="round" />
+                <line x1="435" y1="119" x2="435" y2="130" stroke="#34d399" stroke-width="2.5" />
+                <line x1="435" y1="205" x2="435" y2="255" stroke="#34d399" stroke-width="2.5" />
+
+                <text id="svg-orig-rl-name" x="488" y="162" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Beban 3</text>
+                <text id="svg-orig-rl-val" x="488" y="177" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">RL = 5 Ω</text>
+              </g>
+
+              <!-- Open Switch Label when Load is Disconnected -->
+              <g id="orig-open-label" class="hidden">
+                <line x1="435" y1="80" x2="452" y2="98" stroke="#f43f5e" stroke-width="2.5" stroke-linecap="round" />
+                <rect x="448" y="138" width="82" height="36" rx="6" fill="#4c0519" stroke="#f43f5e" stroke-width="1" />
+                <text x="489" y="154" text-anchor="middle" fill="#fda4af" font-size="10" font-weight="bold">SAKLAR</text>
+                <text x="489" y="167" text-anchor="middle" fill="#fda4af" font-size="10" font-weight="bold">TERBUKA</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Sliders for Vs, R1, R2, R3 -->
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 border-t border-slate-800">
+          <!-- Vs Control -->
+          <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="slider-vs" class="text-xs font-semibold text-slate-300">Sumber Tegangan ($V_s$)</label>
+              <div class="flex items-center gap-1">
+                <input id="input-vs" type="number" min="1" max="50" step="0.5" value="12" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-xs font-bold text-sky-400 focus:outline-none focus:border-sky-500">
+                <span class="text-xs font-mono text-slate-400">V</span>
+              </div>
+            </div>
+            <input id="slider-vs" type="range" min="1" max="50" step="0.5" value="12" class="w-full">
+          </div>
+
+          <!-- R1 Control -->
+          <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="slider-r1" class="text-xs font-semibold text-slate-300">Resistor Seri ($R_1$)</label>
+              <div class="flex items-center gap-1">
+                <input id="input-r1" type="number" min="1" max="50" step="0.5" value="4" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500">
+                <span class="text-xs font-mono text-slate-400">Ω</span>
+              </div>
+            </div>
+            <input id="slider-r1" type="range" min="1" max="50" step="0.5" value="4" class="w-full">
+          </div>
+
+          <!-- R2 Control -->
+          <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="slider-r2" class="text-xs font-semibold text-slate-300">Resistor Paralel ($R_2$)</label>
+              <div class="flex items-center gap-1">
+                <input id="input-r2" type="number" min="1" max="50" step="0.5" value="6" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500">
+                <span class="text-xs font-mono text-slate-400">Ω</span>
+              </div>
+            </div>
+            <input id="slider-r2" type="range" min="1" max="50" step="0.5" value="6" class="w-full">
+          </div>
+
+          <!-- R3 Control -->
+          <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="slider-r3" class="text-xs font-semibold text-slate-300">Resistor Paralel ($R_3$)</label>
+              <div class="flex items-center gap-1">
+                <input id="input-r3" type="number" min="1" max="50" step="0.5" value="12" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500">
+                <span class="text-xs font-mono text-slate-400">Ω</span>
+              </div>
+            </div>
+            <input id="slider-r3" type="range" min="1" max="50" step="0.5" value="12" class="w-full">
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMN 2: Rangkaian Ekivalen Thevenin & Multimeter & Rumus (4 cols on xl) -->
+      <section class="xl:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                Rangkaian Ekivalen Thevenin
+              </h2>
+              <p class="text-xs text-slate-400">Penyederhanaan menjadi $V_{th}$ seri dengan $R_{th}$</p>
+            </div>
+            <span id="badge-max-power" class="hidden px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 animate-pulse">
+              ⚡ DAYA MAKSIMUM
+            </span>
+          </div>
+
+          <!-- Interactive SVG Schematic: Thevenin Equivalent -->
+          <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-2 relative">
+            <svg id="svg-thevenin" viewBox="0 0 420 230" class="w-full h-auto select-none">
+              <rect width="420" height="230" fill="url(#lab-grid)" rx="8" />
+
+              <!-- Wires -->
+              <path d="M 65 85 L 65 42 L 135 42" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M 225 42 L 345 42 L 345 75" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M 65 145 L 65 190 L 345 190 L 345 155" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" />
+
+              <!-- Animated Current Flow -->
+              <path id="flow-th-loop" d="M 65 85 L 65 42 L 345 42 L 345 190 L 65 190 L 65 145" fill="none" stroke="#34d399" stroke-width="3" class="current-flow" />
+
+              <!-- Vth Source -->
+              <circle cx="65" cy="115" r="28" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+              <text x="65" y="105" text-anchor="middle" fill="#38bdf8" font-size="15" font-weight="bold">+</text>
+              <text x="65" y="134" text-anchor="middle" fill="#94a3b8" font-size="16" font-weight="bold">−</text>
+              <text x="65" y="159" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-weight="600">Tegangan Vth</text>
+              <text id="svg-vth-val" x="65" y="173" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="11.5" font-weight="700">6.00 V</text>
+
+              <!-- Rth Resistor -->
+              <rect x="135" y="29" width="90" height="26" fill="#0f172a" rx="4" />
+              <polyline points="135,42 143,32 153,52 163,32 173,52 183,32 193,52 203,32 213,52 220,42 225,42"
+                        fill="none" stroke="#fbbf24" stroke-width="2.4" stroke-linejoin="round" />
+              <text x="180" y="16" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-weight="600">Resistansi Thevenin</text>
+              <text id="svg-rth-val" x="180" y="28" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="11.5" font-weight="700">Rth = 2.00 Ω</text>
+
+              <!-- Terminals A & B -->
+              <circle cx="280" cy="42" r="5" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2" />
+              <text x="280" y="29" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="bold">A (+)</text>
+
+              <circle cx="280" cy="190" r="5" fill="#0f172a" stroke="#94a3b8" stroke-width="2.2" />
+              <text x="280" y="208" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">B (−)</text>
+
+              <!-- Load RL on Thevenin Circuit -->
+              <g id="th-load-group">
+                <rect x="332" y="75" width="26" height="80" fill="#0f172a" rx="4" />
+                <polyline points="345,75 335,83 355,93 335,103 355,113 335,123 355,133 335,143 345,150 345,155"
+                          fill="none" stroke="#34d399" stroke-width="2.4" stroke-linejoin="round" />
+                <text id="svg-th-rl-label" x="385" y="110" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">RL</text>
+                <text id="svg-th-rl-val" x="385" y="125" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">5 Ω</text>
+              </g>
+
+              <!-- Loop Current Label -->
+              <rect x="148" y="95" width="115" height="44" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
+              <text x="205" y="112" text-anchor="middle" fill="#94a3b8" font-size="10">Arus Beban (I<tspan dy="2" font-size="8">L</tspan><tspan dy="-2">)</tspan></text>
+              <text id="svg-th-il-val" x="205" y="130" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="13" font-weight="700">0.86 A</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Step-by-step Formula & Digital Multimeter Readout -->
+        <div class="mt-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+          <!-- Formula Box -->
+          <div class="sm:col-span-8 bg-slate-950/90 border border-slate-800 rounded-xl p-3 font-mono text-xs space-y-1.5 flex flex-col justify-center">
+            <div class="text-[11px] font-sans font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Perhitungan Real-Time:</div>
+            <div class="flex justify-between text-slate-300">
+              <span>R<sub>p</sub> = R<sub>2</sub> || R<sub>3</sub></span>
+              <span id="calc-rp" class="text-amber-300 font-semibold">= 4.00 Ω</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>V<sub>th</sub> = V<sub>s</sub> × [R<sub>p</sub> / (R<sub>1</sub>+R<sub>p</sub>)]</span>
+              <span id="calc-vth" class="text-sky-400 font-bold">= 6.00 V</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>R<sub>th</sub> = R<sub>1</sub> || R<sub>p</sub></span>
+              <span id="calc-rth" class="text-amber-400 font-bold">= 2.00 Ω</span>
+            </div>
+            <div class="border-t border-slate-800 pt-1.5 flex justify-between text-slate-200">
+              <span>I<sub>L</sub> = V<sub>th</sub> / (R<sub>th</sub> + R<sub>L</sub>)</span>
+              <span id="calc-il" class="text-emerald-400 font-bold">= 0.86 A</span>
+            </div>
+            <div class="flex justify-between text-slate-200">
+              <span>V<sub>L</sub> = I<sub>L</sub> × R<sub>L</sub></span>
+              <span id="calc-vl" class="text-sky-300 font-bold">= 4.29 V</span>
+            </div>
+            <div class="flex justify-between text-slate-200">
+              <span>P<sub>L</sub> = I<sub>L</sub>² × R<sub>L</sub></span>
+              <span id="calc-pl" class="text-purple-400 font-bold">= 3.67 W</span>
+            </div>
+          </div>
+
+          <!-- Digital Multimeter Widget -->
+          <div class="sm:col-span-4 bg-gradient-to-b from-amber-500 to-amber-600 p-2.5 rounded-xl shadow-lg flex flex-col justify-between text-slate-950 border-2 border-amber-400">
+            <div class="flex items-center justify-between">
+              <span class="text-[9px] font-black tracking-wider uppercase bg-slate-950 text-amber-400 px-1.5 py-0.5 rounded">DMM LAB</span>
+              <span id="dmm-mode-tag" class="text-[10px] font-extrabold">V_LOAD</span>
+            </div>
+            <div class="bg-[#9ead86] border-2 border-slate-800 rounded-md px-2 py-2 my-1.5 shadow-inner text-right">
+              <div id="dmm-display" class="font-mono text-xl font-black text-slate-900 tracking-tight leading-none">4.29</div>
+              <div id="dmm-unit" class="font-mono text-[10px] font-bold text-slate-800 mt-0.5">VOLT DC</div>
+            </div>
+            <div class="flex justify-around items-center pt-0.5">
+              <button onclick="cycleDmmMode('VL')" class="dmm-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900 text-amber-400">V<sub>L</sub></button>
+              <button onclick="cycleDmmMode('IL')" class="dmm-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900/40 text-slate-950 hover:bg-slate-900 hover:text-amber-400">I<sub>L</sub></button>
+              <button onclick="cycleDmmMode('PL')" class="dmm-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900/40 text-slate-950 hover:bg-slate-900 hover:text-amber-400">P<sub>L</sub></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMN 3: Pengujian 5 Variasi Beban RL (3 cols on xl) -->
+      <section class="xl:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+                5 Variasi Beban $R_L$
+              </h2>
+              <p class="text-xs text-slate-400">Klik saklar untuk menghubungkan beban atau ubah nilai Ω</p>
+            </div>
+          </div>
+
+          <!-- 5 Load Cards Container -->
+          <div id="loads-container" class="space-y-2.5">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Syarat Daya Maksimum:</span>
+          <span class="font-mono font-semibold text-emerald-400">R<sub>L</sub> = R<sub>th</sub> (<span id="hint-rth">2.00</span> Ω)</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom Section: Comparison Table & Power Curve Chart -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Comparison Table (7 cols) -->
+      <section class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-white">Tabel Perbandingan Hasil Analisis 5 Beban</h3>
+            <p class="text-xs text-slate-400">Perbandingan otomatis $I_L$, $V_L$, dan $P_L$ untuk seluruh variasi resistansi beban</p>
+          </div>
+          <span class="text-xs font-mono bg-slate-800 text-slate-300 px-2.5 py-1 rounded-md border border-slate-700 self-start sm:self-auto">
+            V<sub>th</sub> = <span id="tbl-vth" class="text-sky-400 font-bold">6.00V</span> | R<sub>th</sub> = <span id="tbl-rth" class="text-amber-400 font-bold">2.00Ω</span>
+          </span>
+        </div>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-700/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-slate-950/60">
+                <th class="py-2.5 px-3 rounded-tl-lg">Beban</th>
+                <th class="py-2.5 px-3">Resistansi $R_L$</th>
+                <th class="py-2.5 px-3">Arus $I_L$ (A)</th>
+                <th class="py-2.5 px-3">Tegangan $V_L$ (V)</th>
+                <th class="py-2.5 px-3">Daya $P_L$ (W)</th>
+                <th class="py-2.5 px-3 rounded-tr-lg text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-table-body" class="divide-y divide-slate-800/70 text-xs sm:text-sm font-mono">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Interactive Chart: Power PL vs Load Resistance RL (5 cols) -->
+      <section class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-white">Kurva Daya Beban ($P_L$) vs $R_L$</h3>
+            <p class="text-xs text-slate-400">Visualisasi Teorema Transfer Daya Maksimum ($P_{max}$ saat $R_L = R_{th}$)</p>
+          </div>
+          <div class="text-right">
+            <span class="text-[10px] uppercase text-slate-400 block">Daya Maksimum Teoritis</span>
+            <span id="chart-pmax-badge" class="font-mono text-xs font-bold text-emerald-400">4.50 W @ 2.00 Ω</span>
+          </div>
+        </div>
+
+        <div class="relative w-full h-60 sm:h-64 mt-1">
+          <canvas id="powerChart"></canvas>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Guide Modal -->
+  <div id="guide-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <span class="text-sky-400">📘</span> Panduan Simulasi Teori Thevenin
+        </h3>
+        <button onclick="toggleGuideModal(false)" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+      <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+        <p>
+          <strong class="text-white">Teorema Thevenin</strong> menyatakan bahwa setiap rangkaian linear dua terminal (seperti sumber $V_s$ seri $R_1$ yang terhubung paralel dengan $R_2 \parallel R_3$) dapat disederhanakan menjadi satu sumber tegangan ekivalen (<strong class="text-sky-400">$V_{th}$</strong>) yang terhubung seri dengan satu resistor ekivalen (<strong class="text-amber-400">$R_{th}$</strong>).
+        </p>
+        <ul class="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-slate-300">
+          <li><strong class="text-sky-300">Langkah 1 (Cari $V_{th}$):</strong> Lepaskan beban $R_L$ dari terminal A-B, lalu ukur tegangan rangkaian terbuka pada terminal A-B menggunakan pembagi tegangan antara $R_1$ dan $(R_2 \parallel R_3)$.</li>
+          <li><strong class="text-amber-300">Langkah 2 (Cari $R_{th}$):</strong> Matikan sumber tegangan independen $V_s$ (ganti dengan hubungan singkat / <em>short circuit</em>), lalu hitung resistansi total dari terminal A-B: $R_{th} = R_1 \parallel R_2 \parallel R_3$.</li>
+          <li><strong class="text-emerald-300">Pengujian 5 Beban:</strong> Pilih saklar Beban 1 hingga Beban 5 di panel kanan (atau ubah nilai hambatannya). Perhatikan bahwa arus $I_L$, tegangan $V_L$, dan daya $P_L$ pada Rangkaian Asli <strong>selalu identik</strong> dengan Rangkaian Ekivalen Thevenin!</li>
+        </ul>
+      </div>
+      <div class="pt-2 flex justify-end">
+        <button onclick="toggleGuideModal(false)" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold transition">
+          Mengerti, Mulai Simulasi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE MANAGEMENT & DEFAULT CONFIGURATION
+    // =========================================================================
+    const DEFAULT_STATE = {
+      Vs: 12,
+      R1: 4,
+      R2: 6,
+      R3: 12,
+      loads: [
+        { id: 1, name: 'Beban 1', rl: 1 },
+        { id: 2, name: 'Beban 2', rl: 2 }, // Default matches Rth = 2 Ohm for immediate demo
+        { id: 3, name: 'Beban 3', rl: 5 },
+        { id: 4, name: 'Beban 4', rl: 10 },
+        { id: 5, name: 'Beban 5', rl: 20 }
+      ],
+      activeLoadId: 3,
+      mode: 'normal', // 'normal' | 'vth' | 'rth'
+      isAnimating: true,
+      dmmMetric: 'VL' // 'VL' | 'IL' | 'PL'
+    };
+
+    let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let powerChartInstance = null;
+
+    // =========================================================================
+    // CORE CIRCUIT PHYSICS / THEVENIN CALCULATIONS
+    // =========================================================================
+    function calculateCircuit(vs, r1, r2, r3, rl) {
+      // Parallel combination of R2 and R3
+      const rParallel = (r2 * r3) / (r2 + r3);
+
+      // Thevenin Voltage (Open-circuit voltage at A-B)
+      const vTh = vs * (rParallel / (r1 + rParallel));
+
+      // Thevenin Resistance (R1 || R2 || R3)
+      const rTh = (r1 * rParallel) / (r1 + rParallel);
+
+      // Load Current, Load Voltage, Load Power
+      const iL = vTh / (rTh + rl);
+      const vL = iL * rl;
+      const pL = iL * iL * rl;
+
+      // Branch currents in Original Circuit (when connected)
+      const iTotal = (vs - vL) / r1;
+      const iR2 = vL / r2;
+      const iR3 = vL / r3;
+
+      // Maximum theoretical power when RL = Rth
+      const pMax = (vTh * vTh) / (4 * rTh);
+
+      return {
+        rParallel,
+        vTh,
+        rTh,
+        iL,
+        vL,
+        pL,
+        iTotal,
+        iR2,
+        iR3,
+        pMax
+      };
+    }
+
+    // =========================================================================
+    // INITIALIZATION & EVENT BINDINGS
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      bindComponentControls();
+      renderLoadCards();
+      initPowerChart();
+      updateSimulation();
+    });
+
+    function bindComponentControls() {
+      const pairs = [
+        { slider: 'slider-vs', input: 'input-vs', key: 'Vs' },
+        { slider: 'slider-r1', input: 'input-r1', key: 'R1' },
+        { slider: 'slider-r2', input: 'input-r2', key: 'R2' },
+        { slider: 'slider-r3', input: 'input-r3', key: 'R3' }
+      ];
+
+      pairs.forEach(({ slider, input, key }) => {
+        const sliderEl = document.getElementById(slider);
+        const inputEl = document.getElementById(input);
+
+        sliderEl.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          state[key] = val;
+          inputEl.value = val;
+          updateSimulation();
+        });
+
+        inputEl.addEventListener('input', (e) => {
+          let val = parseFloat(e.target.value);
+          if (isNaN(val) || val < 0.1) val = 0.1;
+          if (val > 200) val = 200;
+          state[key] = val;
+          if (val <= 50) sliderEl.value = val;
+          updateSimulation();
+        });
+      });
+    }
+
+    // =========================================================================
+    // RENDER 5 LOAD CARDS (INTERACTIVE SWITCHES + EDITABLE RL)
+    // =========================================================================
+    function renderLoadCards() {
+      const container = document.getElementById('loads-container');
+      container.innerHTML = '';
+
+      state.loads.forEach((load) => {
+        const isActive = load.id === state.activeLoadId && state.mode === 'normal';
+        const card = document.createElement('div');
+        card.id = `load-card-${load.id}`;
+        card.className = `p-3 rounded-xl border transition-all duration-200 cursor-pointer ${
+          isActive
+            ? 'bg-emerald-950/35 border-emerald-500/70 shadow-lg shadow-emerald-500/10'
+            : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5" onclick="selectLoad(${load.id})">
+              <!-- Toggle Switch Visual -->
+              <button type="button" aria-label="Pilih ${load.name}" class="w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center ${
+                isActive ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+              }">
+                <span class="w-4 h-4 rounded-full bg-white shadow block"></span>
+              </button>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold ${isActive ? 'text-emerald-300' : 'text-slate-200'}">${load.name}</span>
+                  <span id="load-badge-${load.id}" class="hidden text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">MAKS</span>
+                </div>
+                <div class="flex items-center gap-1 mt-0.5" onclick="event.stopPropagation()">
+                  <span class="text-[11px] font-mono text-slate-400">R<sub>L</sub> =</span>
+                  <input type="number" min="0.5" max="200" step="0.5" value="${load.rl}"
+                    onchange="updateLoadResistance(${load.id}, this.value)"
+                    oninput="updateLoadResistance(${load.id}, this.value)"
+                    class="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-400 focus:outline-none focus:border-emerald-400" />
+                  <span class="text-[11px] font-mono text-slate-400">Ω</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Readout for this Load -->
+            <div class="text-right font-mono text-[11px] leading-tight" onclick="selectLoad(${load.id})">
+              <div class="text-slate-300">I<sub>L</sub>: <span id="card-il-${load.id}" class="font-bold text-emerald-400">0.00 A</span></div>
+              <div class="text-slate-300">V<sub>L</sub>: <span id="card-vl-${load.id}" class="font-bold text-sky-400">0.00 V</span></div>
+              <div class="text-slate-400">P<sub>L</sub>: <span id="card-pl-${load.id}" class="font-semibold text-purple-300">0.00 W</span></div>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function selectLoad(id) {
+      state.activeLoadId = id;
+      if (state.mode !== 'normal') {
+        setMode('normal');
+      } else {
+        renderLoadCards();
+        updateSimulation();
+      }
+    }
+
+    function updateLoadResistance(id, newVal) {
+      let val = parseFloat(newVal);
+      if (isNaN(val) || val <= 0) val = 0.5;
+      const target = state.loads.find(l => l.id === id);
+      if (target) {
+        target.rl = val;
+        updateSimulation();
+      }
+    }
+
+    // =========================================================================
+    // ANALYSIS MODES (NORMAL / VTH OPEN CIRCUIT / RTH SHORT CIRCUIT)
+    // =========================================================================
+    function setMode(newMode) {
+      state.mode = newMode;
+
+      // Update Mode Buttons Styling
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.remove('bg-sky-600', 'text-white', 'shadow');
+        btn.classList.add('bg-slate-800/80', 'text-slate-300');
+      });
+      const activeBtn = document.getElementById(`mode-${newMode}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-slate-800/80', 'text-slate-300');
+        activeBtn.classList.add('bg-sky-600', 'text-white', 'shadow');
+      }
+
+      const descEl = document.getElementById('mode-description');
+      const badgeEl = document.getElementById('badge-circuit-status');
+      const vsGroup = document.getElementById('orig-vs-group');
+      const shortGroup = document.getElementById('orig-short-group');
+      const loadGroup = document.getElementById('orig-load-group');
+      const openLabel = document.getElementById('orig-open-label');
+
+      if (newMode === 'normal') {
+        descEl.textContent = 'Menampilkan perbandingan langsung Rangkaian Asli dan Rangkaian Ekivalen Thevenin dengan beban aktif.';
+        badgeEl.textContent = 'TERHUBUNG BEBAN';
+        badgeEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        vsGroup.classList.remove('hidden');
+        shortGroup.classList.add('hidden');
+        loadGroup.classList.remove('hidden');
+        openLabel.classList.add('hidden');
+      } else if (newMode === 'vth') {
+        descEl.textContent = 'Langkah 1: Beban RL dilepas (Open Circuit). Voltmeter mengukur Tegangan Thevenin (Vth = V_AB).';
+        badgeEl.textContent = 'BEBAN DILEPAS (UKUR Vth)';
+        badgeEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        vsGroup.classList.remove('hidden');
+        shortGroup.classList.add('hidden');
+        loadGroup.classList.add('hidden');
+        openLabel.classList.remove('hidden');
+      } else if (newMode === 'rth') {
+        descEl.textContent = 'Langkah 2: Sumber Vs dimatikan (Short Circuit) & beban dilepas. Resistansi total dari terminal A-B adalah Rth.';
+        badgeEl.textContent = 'SUMBER SHORT (UKUR Rth)';
+        badgeEl.className = 'px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30';
+        vsGroup.classList.add('hidden');
+        shortGroup.classList.remove('hidden');
+        loadGroup.classList.add('hidden');
+        openLabel.classList.remove('hidden');
+      }
+
+      renderLoadCards();
+      updateSimulation();
+    }
+
+    // =========================================================================
+    // MASTER UPDATE FUNCTION (SVG, FORMULAS, DMM, TABLE, CHART)
+    // =========================================================================
+    function updateSimulation() {
+      const { Vs, R1, R2, R3, loads, activeLoadId, mode } = state;
+      const activeLoad = loads.find(l => l.id === activeLoadId) || loads[0];
+      const res = calculateCircuit(Vs, R1, R2, R3, activeLoad.rl);
+
+      // 1. Update SVG Labels (Original Circuit)
+      document.getElementById('svg-vs-val').textContent = `${Vs.toFixed(1)} V`;
+      document.getElementById('svg-r1-val').textContent = `R1 = ${R1} Ω`;
+      document.getElementById('svg-r2-val').textContent = `${R2} Ω`;
+      document.getElementById('svg-r3-val').textContent = `${R3} Ω`;
+      document.getElementById('svg-orig-rl-name').textContent = activeLoad.name;
+      document.getElementById('svg-orig-rl-val').textContent = `RL = ${activeLoad.rl} Ω`;
+
+      // Voltmeter & Ammeter on Original SVG
+      const origVmeter = document.getElementById('svg-orig-vmeter');
+      const origAmeter = document.getElementById('svg-orig-ameter');
+
+      if (mode === 'normal') {
+        origVmeter.textContent = `${res.vL.toFixed(2)}V`;
+        origAmeter.textContent = `${res.iL.toFixed(2)}A`;
+      } else if (mode === 'vth') {
+        origVmeter.textContent = `${res.vTh.toFixed(2)}V`;
+        origAmeter.textContent = `0.00A`;
+      } else if (mode === 'rth') {
+        origVmeter.textContent = `0.00V`;
+        origAmeter.textContent = `0.00A`;
+      }
+
+      // 2. Update SVG Labels (Thevenin Equivalent)
+      document.getElementById('svg-vth-val').textContent = `${res.vTh.toFixed(2)} V`;
+      document.getElementById('svg-rth-val').textContent = `Rth = ${res.rTh.toFixed(2)} Ω`;
+      document.getElementById('svg-th-rl-label').textContent = activeLoad.name;
+      document.getElementById('svg-th-rl-val').textContent = `${activeLoad.rl} Ω`;
+      document.getElementById('svg-th-il-val').textContent = `${res.iL.toFixed(2)} A`;
+
+      // 3. Update Current Flow Speed Animation
+      updateCurrentAnimationSpeed(res);
+
+      // 4. Update Step-by-Step Formula Panel
+      document.getElementById('calc-rp').textContent = `= ${res.rParallel.toFixed(2)} Ω`;
+      document.getElementById('calc-vth').textContent = `= ${res.vTh.toFixed(2)} V`;
+      document.getElementById('calc-rth').textContent = `= ${res.rTh.toFixed(2)} Ω`;
+      document.getElementById('calc-il').textContent = `= ${res.iL.toFixed(3)} A`;
+      document.getElementById('calc-vl').textContent = `= ${res.vL.toFixed(2)} V`;
+      document.getElementById('calc-pl').textContent = `= ${res.pL.toFixed(2)} W`;
+      document.getElementById('hint-rth').textContent = res.rTh.toFixed(2);
+
+      // Check Maximum Power Transfer Condition (within 3% tolerance)
+      const isMaxPower = Math.abs(activeLoad.rl - res.rTh) / res.rTh < 0.03;
+      const maxBadge = document.getElementById('badge-max-power');
+      if (isMaxPower && mode === 'normal') {
+        maxBadge.classList.remove('hidden');
+      } else {
+        maxBadge.classList.add('hidden');
+      }
+
+      // 5. Update Digital Multimeter
+      updateDmmDisplay(res);
+
+      // 6. Update All 5 Load Cards & Comparison Table
+      updateAllLoadsData(res.vTh, res.rTh);
+
+      // 7. Update Power Curve Chart
+      updatePowerChart(res.vTh, res.rTh, res.pMax);
+    }
+
+    function updateCurrentAnimationSpeed(res) {
+      const flowMain = document.getElementById('flow-orig-main');
+      const flowR2 = document.getElementById('flow-orig-r2');
+      const flowR3 = document.getElementById('flow-orig-r3');
+      const flowLoad = document.getElementById('flow-orig-load');
+      const flowTh = document.getElementById('flow-th-loop');
+
+      const allFlows = [flowMain, flowR2, flowR3, flowLoad, flowTh];
+
+      if (!state.isAnimating) {
+        allFlows.forEach(el => el.classList.add('current-paused'));
+        return;
+      } else {
+        allFlows.forEach(el => el.classList.remove('current-paused'));
+      }
+
+      // Helper to convert current (A) into CSS animation duration (faster = shorter duration)
+      const speedFromCurrent = (amps) => {
+        if (amps <= 0.001) return '999s';
+        const dur = Math.max(0.18, Math.min(2.5, 1.2 / amps));
+        return `${dur.toFixed(2)}s`;
+      };
+
+      if (state.mode === 'rth') {
+        // No independent source active
+        [flowMain, flowR2, flowR3, flowLoad].forEach(el => el.classList.add('current-paused'));
+        flowTh.style.setProperty('--flow-duration', speedFromCurrent(res.iL));
+      } else if (state.mode === 'vth') {
+        // Open circuit at load: current still flows through R1 -> (R2 || R3)
+        const iOpen = state.Vs / (state.R1 + res.rParallel);
+        const iR2Open = res.vTh / state.R2;
+        const iR3Open = res.vTh / state.R3;
+        flowMain.style.setProperty('--flow-duration', speedFromCurrent(iOpen));
+        flowR2.style.setProperty('--flow-duration', speedFromCurrent(iR2Open));
+        flowR3.style.setProperty('--flow-duration', speedFromCurrent(iR3Open));
+        flowLoad.classList.add('current-paused');
+        flowTh.style.setProperty('--flow-duration', speedFromCurrent(res.iL));
+      } else {
+        // Normal connected mode
+        flowMain.style.setProperty('--flow-duration', speedFromCurrent(res.iTotal));
+        flowR2.style.setProperty('--flow-duration', speedFromCurrent(res.iR2));
+        flowR3.style.setProperty('--flow-duration', speedFromCurrent(res.iR3));
+        flowLoad.style.setProperty('--flow-duration', speedFromCurrent(res.iL));
+        flowTh.style.setProperty('--flow-duration', speedFromCurrent(res.iL));
+      }
+    }
+
+    // =========================================================================
+    // DIGITAL MULTIMETER (DMM)
+    // =========================================================================
+    function cycleDmmMode(metric) {
+      state.dmmMetric = metric;
+      document.querySelectorAll('.dmm-btn').forEach(btn => {
+        btn.className = 'dmm-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900/40 text-slate-950 hover:bg-slate-900 hover:text-amber-400';
+      });
+      event.target.closest('button').className = 'dmm-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900 text-amber-400';
+      updateSimulation();
+    }
+
+    function updateDmmDisplay(res) {
+      const displayEl = document.getElementById('dmm-display');
+      const unitEl = document.getElementById('dmm-unit');
+      const tagEl = document.getElementById('dmm-mode-tag');
+
+      if (state.mode === 'vth') {
+        tagEl.textContent = 'V_TH (OC)';
+        displayEl.textContent = res.vTh.toFixed(2);
+        unitEl.textContent = 'VOLT DC';
+        return;
+      }
+      if (state.mode === 'rth') {
+        tagEl.textContent = 'R_TH (OHM)';
+        displayEl.textContent = res.rTh.toFixed(2);
+        unitEl.textContent = 'OHM (Ω)';
+        return;
+      }
+
+      if (state.dmmMetric === 'VL') {
+        tagEl.textContent = 'V_LOAD';
+        displayEl.textContent = res.vL.toFixed(2);
+        unitEl.textContent = 'VOLT DC';
+      } else if (state.dmmMetric === 'IL') {
+        tagEl.textContent = 'I_LOAD';
+        displayEl.textContent = res.iL.toFixed(3);
+        unitEl.textContent = 'AMPERE';
+      } else {
+        tagEl.textContent = 'P_LOAD';
+        displayEl.textContent = res.pL.toFixed(2);
+        unitEl.textContent = 'WATT';
+      }
+    }
+
+    // =========================================================================
+    // UPDATE ALL 5 LOADS & COMPARISON TABLE
+    // =========================================================================
+    function updateAllLoadsData(vTh, rTh) {
+      document.getElementById('tbl-vth').textContent = `${vTh.toFixed(2)}V`;
+      document.getElementById('tbl-rth').textContent = `${rTh.toFixed(2)}Ω`;
+
+      const tbody = document.getElementById('comparison-table-body');
+      tbody.innerHTML = '';
+
+      state.loads.forEach((load) => {
+        const iL = vTh / (rTh + load.rl);
+        const vL = iL * load.rl;
+        const pL = iL * iL * load.rl;
+        const isActive = load.id === state.activeLoadId && state.mode === 'normal';
+        const isMaxP = Math.abs(load.rl - rTh) / rTh < 0.03;
+
+        // Update mini-card readouts
+        const ilEl = document.getElementById(`card-il-${load.id}`);
+        const vlEl = document.getElementById(`card-vl-${load.id}`);
+        const plEl = document.getElementById(`card-pl-${load.id}`);
+        const badgeEl = document.getElementById(`load-badge-${load.id}`);
+
+        if (ilEl) ilEl.textContent = `${iL.toFixed(2)} A`;
+        if (vlEl) vlEl.textContent = `${vL.toFixed(2)} V`;
+        if (plEl) plEl.textContent = `${pL.toFixed(2)} W`;
+        if (badgeEl) {
+          if (isMaxP) badgeEl.classList.remove('hidden');
+          else badgeEl.classList.add('hidden');
+        }
+
+        // Render Table Row
+        const tr = document.createElement('tr');
+        tr.onclick = () => selectLoad(load.id);
+        tr.className = `cursor-pointer transition-colors ${
+          isActive
+            ? 'bg-sky-500/15 text-white font-semibold'
+            : 'text-slate-300 hover:bg-slate-800/50'
+        }`;
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-sans bg-slate-800 text-slate-400">Siap</span>`;
+        if (isActive && isMaxP) {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-sans font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Aktif • Daya Maks</span>`;
+        } else if (isActive) {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-sans font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">Aktif Terhubung</span>`;
+        } else if (isMaxP) {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-sans font-semibold bg-emerald-500/10 text-emerald-400">Daya Maksimum</span>`;
+        }
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-sans font-semibold ${isActive ? 'text-sky-300' : 'text-slate-200'}">${load.name}</td>
+          <td class="py-2.5 px-3 text-amber-300">${load.rl.toFixed(2)} Ω</td>
+          <td class="py-2.5 px-3 text-emerald-400">${iL.toFixed(3)} A</td>
+          <td class="py-2.5 px-3 text-sky-400">${vL.toFixed(2)} V</td>
+          <td class="py-2.5 px-3 text-purple-300">${pL.toFixed(2)} W</td>
+          <td class="py-2.5 px-3 text-right">${statusBadge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================================
+    // CHART.JS: POWER CURVE (PL vs RL)
+    // =========================================================================
+    function initPowerChart() {
+      const ctx = document.getElementById('powerChart').getContext('2d');
+      powerChartInstance = new Chart(ctx, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            {
+              label: 'Kurva Daya Teoritis P_L(R_L)',
+              data: [],
+              showLine: true,
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.12)',
+              borderWidth: 2.5,
+              pointRadius: 0,
+              fill: true,
+              tension: 0.35
+            },
+            {
+              label: '5 Beban Uji (RL1–RL5)',
+              data: [],
+              backgroundColor: '#a855f7',
+              borderColor: '#f8fafc',
+              borderWidth: 1.5,
+              pointRadius: 6,
+              pointHoverRadius: 8
+            },
+            {
+              label: 'Beban Aktif Terpilih',
+              data: [],
+              backgroundColor: '#10b981',
+              borderColor: '#ffffff',
+              borderWidth: 2,
+              pointRadius: 8,
+              pointHoverRadius: 10
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 200 },
+          plugins: {
+            legend: {
+              labels: {
+                color: '#cbd5e1',
+                font: { family: 'Inter', size: 11 },
+                boxWidth: 12
+              }
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              titleColor: '#f8fafc',
+              bodyColor: '#cbd5e1',
+              callbacks: {
+                label: (ctx) => {
+                  const pt = ctx.raw;
+                  const lbl = pt.label ? `${pt.label}: ` : '';
+                  return `${lbl}RL = ${pt.x.toFixed(2)} Ω → PL = ${pt.y.toFixed(2)} W`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              title: {
+                display: true,
+                text: 'Resistansi Beban RL (Ω)',
+                color: '#94a3b8',
+                font: { size: 11, weight: '600' }
+              },
+              grid: { color: 'rgba(51, 65, 85, 0.4)' },
+              ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 10 } },
+              min: 0
+            },
+            y: {
+              title: {
+                display: true,
+                text: 'Daya Beban PL (Watt)',
+                color: '#94a3b8',
+                font: { size: 11, weight: '600' }
+              },
+              grid: { color: 'rgba(51, 65, 85, 0.4)' },
+              ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 10 } },
+              min: 0
+            }
+          }
+        }
+      });
+    }
+
+    function updatePowerChart(vTh, rTh, pMax) {
+      if (!powerChartInstance) return;
+
+      document.getElementById('chart-pmax-badge').textContent = `${pMax.toFixed(2)} W @ ${rTh.toFixed(2)} Ω`;
+
+      const maxLoadRl = Math.max(...state.loads.map(l => l.rl), rTh * 3.5);
+      const xMax = Math.ceil(maxLoadRl * 1.15);
+
+      // Generate smooth curve points
+      const curvePoints = [];
+      const steps = 60;
+      for (let i = 0; i <= steps; i++) {
+        const rl = (xMax * i) / steps;
+        const iL = vTh / (rTh + rl);
+        const pL = iL * iL * rl;
+        curvePoints.push({ x: rl, y: pL });
+      }
+
+      // Generate points for all 5 loads
+      const loadPoints = state.loads.map(l => {
+        const iL = vTh / (rTh + l.rl);
+        const pL = iL * iL * l.rl;
+        return { x: l.rl, y: pL, label: l.name };
+      });
+
+      // Active load point
+      const activeLoad = state.loads.find(l => l.id === state.activeLoadId) || state.loads[0];
+      const activeIL = vTh / (rTh + activeLoad.rl);
+      const activePL = activeIL * activeIL * activeLoad.rl;
+
+      powerChartInstance.options.scales.x.max = xMax;
+      powerChartInstance.data.datasets[0].data = curvePoints;
+      powerChartInstance.data.datasets[1].data = loadPoints;
+      powerChartInstance.data.datasets[2].data = [{ x: activeLoad.rl, y: activePL, label: `${activeLoad.name} (Aktif)` }];
+      powerChartInstance.update();
+    }
+
+    // =========================================================================
+    // TOOLBAR ACTIONS (ANIMATION TOGGLE, MAX POWER TEST, RESET, EXPORT CSV)
+    // =========================================================================
+    function toggleAnimation() {
+      state.isAnimating = !state.isAnimating;
+      const icon = document.getElementById('anim-icon');
+      const label = document.getElementById('anim-label');
+      const btn = document.getElementById('btn-toggle-anim');
+
+      if (state.isAnimating) {
+        icon.textContent = '⏸';
+        label.textContent = 'Jeda Arus';
+        btn.classList.replace('bg-emerald-600', 'bg-sky-600');
+      } else {
+        icon.textContent = '▶';
+        label.textContent = 'Jalankan Arus';
+        btn.classList.replace('bg-sky-600', 'bg-emerald-600');
+      }
+      updateSimulation();
+    }
+
+    function setDefaultMaxPowerLoad() {
+      const res = calculateCircuit(state.Vs, state.R1, state.R2, state.R3, 1);
+      const rThRounded = parseFloat(res.rTh.toFixed(2));
+      const activeLoad = state.loads.find(l => l.id === state.activeLoadId) || state.loads[0];
+      activeLoad.rl = rThRounded;
+
+      if (state.mode !== 'normal') setMode('normal');
+      renderLoadCards();
+      updateSimulation();
+      showToast(`${activeLoad.name} disetel ke ${rThRounded} Ω (= Rth) untuk Transfer Daya Maksimum!`);
+    }
+
+    function resetSimulation() {
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      document.getElementById('slider-vs').value = state.Vs;
+      document.getElementById('input-vs').value = state.Vs;
+      document.getElementById('slider-r1').value = state.R1;
+      document.getElementById('input-r1').value = state.R1;
+      document.getElementById('slider-r2').value = state.R2;
+      document.getElementById('input-r2').value = state.R2;
+      document.getElementById('slider-r3').value = state.R3;
+      document.getElementById('input-r3').value = state.R3;
+
+      setMode('normal');
+      renderLoadCards();
+      updateSimulation();
+      showToast('Parameter rangkaian dikembalikan ke nilai awal (default).');
+    }
+
+    function exportCSV() {
+      const { Vs, R1, R2, R3, loads } = state;
+      const base = calculateCircuit(Vs, R1, R2, R3, 1);
+
+      let csv = 'Parameter Rangkaian Asli\n';
+      csv += `Vs (V),R1 (Ohm),R2 (Ohm),R3 (Ohm),Vth (V),Rth (Ohm)\n`;
+      csv += `${Vs},${R1},${R2},${R3},${base.vTh.toFixed(4)},${base.rTh.toFixed(4)}\n\n`;
+      csv += 'Hasil Pengujian 5 Beban (RL)\n';
+      csv += 'Nama Beban,Resistansi RL (Ohm),Arus Beban IL (A),Tegangan Beban VL (V),Daya Beban PL (W),Keterangan\n';
+
+      loads.forEach(l => {
+        const iL = base.vTh / (base.rTh + l.rl);
+        const vL = iL * l.rl;
+        const pL = iL * iL * l.rl;
+        const isMax = Math.abs(l.rl - base.rTh) / base.rTh < 0.03 ? 'Transfer Daya Maksimum' : 'Normal';
+        csv += `${l.name},${l.rl},${iL.toFixed(4)},${vL.toFixed(4)},${pL.toFixed(4)},${isMax}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Simulasi_Thevenin_Vs${Vs}V.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('Data hasil simulasi berhasil diekspor ke file CSV!');
+    }
+
+    function toggleGuideModal(show) {
+      const modal = document.getElementById('guide-modal');
+      if (show) modal.classList.remove('hidden');
+      else modal.classList.add('hidden');
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'bg-slate-800 border border-sky-500/40 text-slate-100 text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 transition-all duration-300';
+      toast.innerHTML = `<span class="text-sky-400">✔</span><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
